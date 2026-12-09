@@ -362,7 +362,7 @@ async function checkYouTube(creator){
   if(r.channelId && creator.ytChannelId !== r.channelId){
     creator.ytChannelId = r.channelId; persist();
   }
-  if(r.state==="live" && !r.url) r.url = liveUrl;
+  if(r.state==="live") r.url = liveUrl;
   return r;
 }
 /* YouTube最新更新（動画＆ショート統合）: RSSをrss2json経由で取得 */
