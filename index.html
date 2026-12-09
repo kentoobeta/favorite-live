@@ -1,0 +1,591 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>お気に入りLIVE一覧</title>
+<meta name="description" content="お気に入りの配信者がYouTube / Twitch / Kick / TikTokのどこでライブ中か一目で分かる一覧">
+<style>
+:root{
+  --bg:#0f0f12; --card:#1a1a20; --card2:#22222b; --text:#f2f2f5; --muted:#9a9aa8;
+  --border:#2c2c38; --accent:#ff3355;
+  --yt:#ff0033; --tw:#9146ff; --kick:#53fc18; --tt:#25f4ee;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:16px 14px 60px}
+header{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0 4px}
+h1{font-size:22px;margin:0;flex:1}
+.sub{color:var(--muted);font-size:13px;margin:2px 0 14px;line-height:1.6}
+button{font:inherit;cursor:pointer;border:1px solid var(--border);background:var(--card2);color:var(--text);border-radius:10px;padding:8px 14px}
+button:hover{border-color:#4a4a5e}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+button:disabled{opacity:.5;cursor:default}
+#authBox{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+#authBox img{width:26px;height:26px;border-radius:50%}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.toolbar .spacer{flex:1}
+#updatedAt{color:var(--muted);font-size:12px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px}
+.card.live{border-color:#5a2436;box-shadow:0 0 0 1px #5a2436,0 4px 24px rgba(255,51,85,.08)}
+.row{display:flex;gap:12px;align-items:flex-start}
+.avatar{width:56px;height:56px;border-radius:50%;background:#333340;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;flex:none;overflow:hidden;position:relative}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.card:not(.live) .avatar{filter:grayscale(1);opacity:.45}
+.main{flex:1;min-width:0}
+.name{font-size:17px;font-weight:700;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.card:not(.live) .name{color:var(--muted)}
+.livebadge{background:var(--accent);color:#fff;font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;letter-spacing:.05em;animation:pulse 1.6s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+.meta{color:var(--muted);font-size:12.5px;margin-top:3px}
+.platforms{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.pf{display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:5px 12px 5px 8px;font-size:13px;font-weight:600;opacity:.55;filter:grayscale(.9)}
+.pf svg{width:18px;height:18px;flex:none}
+.pf.on{opacity:1;filter:none;color:#fff}
+.pf.on.yt{background:rgba(255,0,51,.16);border-color:var(--yt);box-shadow:0 0 12px rgba(255,0,51,.45)}
+.pf.on.tw{background:rgba(145,70,255,.18);border-color:var(--tw);box-shadow:0 0 12px rgba(145,70,255,.5)}
+.pf.on.kick{background:rgba(83,252,24,.13);border-color:var(--kick);box-shadow:0 0 12px rgba(83,252,24,.4)}
+.pf.on.tt{background:rgba(37,244,238,.13);border-color:var(--tt);box-shadow:0 0 12px rgba(37,244,238,.4)}
+.pf .dot{width:8px;height:8px;border-radius:50%;background:#555}
+.pf.on .dot{background:#ff3355;animation:pulse 1.2s infinite}
+.pf .unknown{font-size:10.5px;font-weight:400}
+.liveinfo{margin-top:10px;font-size:13.5px;line-height:1.55}
+.liveinfo a{color:var(--text);text-decoration:none}
+.liveinfo a:hover{text-decoration:underline}
+.liveinfo .pfname{font-weight:700}
+.liveinfo .viewers{color:#ffb3c1;font-weight:700}
+.liveinfo .elapsed{color:var(--muted);font-size:12px}
+.actions{display:flex;gap:6px;flex:none}
+.actions button{padding:5px 10px;font-size:12.5px}
+.empty{text-align:center;color:var(--muted);padding:40px 16px;line-height:1.8}
+form .field{margin-bottom:12px}
+form label{display:block;font-size:13px;color:var(--muted);margin-bottom:5px;font-weight:600}
+form input[type=text]{width:100%;background:#121218;border:1px solid var(--border);border-radius:10px;color:var(--text);padding:10px 12px;font:inherit}
+form input[type=text]:focus{outline:none;border-color:var(--accent)}
+.hint{font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.5}
+.formbtns{display:flex;gap:8px;margin-top:16px}
+dialog{background:var(--card);color:var(--text);border:1px solid var(--border);border-radius:18px;padding:22px;width:min(480px,92vw)}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+dialog h2{margin:0 0 16px;font-size:18px}
+footer{color:var(--muted);font-size:12px;line-height:1.8;margin-top:26px;border-top:1px solid var(--border);padding-top:14px}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:rot .7s linear infinite;vertical-align:-2px}
+@keyframes rot{to{transform:rotate(360deg)}}
+@media(max-width:520px){.avatar{width:46px;height:46px;font-size:20px}.name{font-size:15.5px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🔴 お気に入りLIVE一覧</h1>
+    <div id="authBox"></div>
+  </header>
+  <p class="sub">お気に入りの配信者を登録すると、YouTube / Twitch / Kick / TikTok のどこでライブ中か分かります。光っているアイコンを押すとその配信に飛びます。同時配信なら複数光ります。</p>
+
+  <div class="toolbar">
+    <button class="primary" id="addBtn">＋ 配信者を追加</button>
+    <button id="refreshBtn">↻ 更新</button>
+    <span id="updatedAt"></span>
+    <span class="spacer"></span>
+    <button id="exportBtn" title="登録データをJSONで保存">書き出し</button>
+    <button id="importBtn" title="JSONから読み込み">読み込み</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+  </div>
+
+  <div id="list"></div>
+
+  <footer>
+    <div id="storageNote"></div>
+    <div>※ TikTokは公開ページからライブ判定ができないため、アイコンは常に消灯（「判定不可」）で、押すとライブページが開きます。</div>
+    <div>※ YouTubeの判定は無料の公開プロキシ経由のため、混雑時は判定できないことがあります（その場合は「判定不可」と表示されます）。</div>
+    <div>※ ライブ判定は約5分ごとに自動更新されます。</div>
+  </footer>
+</div>
+
+<dialog id="editDialog">
+  <h2 id="dialogTitle">配信者を追加</h2>
+  <form id="editForm" method="dialog">
+    <div class="field">
+      <label>表示名 *</label>
+      <input type="text" id="fName" required maxlength="50" placeholder="例：ケントゥベータ">
+    </div>
+    <div class="field">
+      <label>YouTube</label>
+      <input type="text" id="fYoutube" placeholder="@ハンドル / チャンネルURL / UC…">
+      <div class="hint">例：@-kentoobeta-1737　または https://www.youtube.com/@-kentoobeta-1737</div>
+    </div>
+    <div class="field">
+      <label>Twitch</label>
+      <input type="text" id="fTwitch" placeholder="ID / URL">
+      <div class="hint">例：kentoobeta　または https://www.twitch.tv/kentoobeta</div>
+    </div>
+    <div class="field">
+      <label>Kick</label>
+      <input type="text" id="fKick" placeholder="ID / URL">
+      <div class="hint">例：kentoobeta　または https://kick.com/kentoobeta</div>
+    </div>
+    <div class="field">
+      <label>TikTok</label>
+      <input type="text" id="fTiktok" placeholder="@ID / URL">
+      <div class="hint">例：@kentoobeta0　※ライブ判定はできません（リンクのみ）</div>
+    </div>
+    <div class="formbtns">
+      <button type="submit" class="primary" style="flex:1">保存</button>
+      <button type="button" id="cancelBtn">キャンセル</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+"use strict";
+/* ============================================================
+   Firebase設定（任意）
+   Googleログイン＋クラウド保存を使いたい場合は、下の
+   firebaseConfig に自分のFirebaseプロジェクトの設定値を
+   貼り付けてください。手順は README.md を参照。
+   空のままなら、このブラウザ内（localStorage）に保存されます。
+   ============================================================ */
+const firebaseConfig = {
+  // apiKey: "AIza...",
+  // authDomain: "your-project.firebaseapp.com",
+  // projectId: "your-project",
+  // storageBucket: "your-project.appspot.com",
+  // messagingSenderId: "1234567890",
+  // appId: "1:1234567890:web:abcdef"
+};
+const FIREBASE_ENABLED = !!(firebaseConfig.apiKey && firebaseConfig.projectId);
+
+/* ---------- 定数 ---------- */
+const LS_KEY = "favoriteLive.v1";
+const PLATFORMS = [
+  {key:"youtube", label:"YouTube", cls:"yt",
+   icon:'<svg viewBox="0 0 24 24" fill="#ff0033"><rect x="1.5" y="5" width="21" height="14" rx="4"/><path d="M10 9.2v5.6L15 12z" fill="#fff"/></svg>'},
+  {key:"twitch", label:"Twitch", cls:"tw",
+   icon:'<svg viewBox="0 0 24 24" fill="#9146ff"><path d="M4.3 2 2.6 6.4v13h5.2V22h2.9l2.6-2.6h4L21.6 15V2H4.3zm15.4 11.8-2.9 2.9h-5.2L9.3 19v-2.3H5.5V3.9h14.2v9.9zM16.4 7.1v5.2h-1.9V7.1h1.9zm-5.2 0v5.2H9.3V7.1h1.9z"/></svg>'},
+  {key:"kick", label:"Kick", cls:"kick",
+   icon:'<svg viewBox="0 0 24 24" fill="#53fc18"><path d="M3 3h4.5v6.2L13 3h5.4l-6.3 7 6.7 11h-5.6l-4.4-7.4-1.3 1.5V21H3z"/></svg>'},
+  {key:"tiktok", label:"TikTok", cls:"tt",
+   icon:'<svg viewBox="0 0 24 24" fill="#25f4ee"><path d="M16.6 3c.4 2.3 1.9 3.8 4.4 4v3.1c-1.7 0-3.2-.5-4.4-1.4v6.5c0 3.6-2.5 5.8-5.7 5.8A5.6 5.6 0 0 1 5.2 15c0-3.2 2.6-5.7 6-5.5v3.2c-1.5-.3-2.9.7-2.9 2.2 0 1.4 1.1 2.4 2.5 2.4 1.5 0 2.6-1.1 2.6-2.9V3h3.2z"/></svg>'},
+];
+
+/* ---------- 状態 ---------- */
+let creators = [];           // [{id,name,accounts:{youtube,twitch,kick,tiktok},ytChannelId}]
+let status = {};             // id -> {platform:{state:'live'|'off'|'unknown'|'unsupported',title,viewers,startedAt,url,avatar}, ytLatest:Date|null}
+let editingId = null;
+let refreshing = false;
+
+/* ---------- 入力の正規化 ---------- */
+function normAccount(platform, raw){
+  if(!raw) return "";
+  let s = String(raw).trim();
+  if(!s) return "";
+  s = s.replace(/^https?:\/\//i,"").replace(/^www\./i,"");
+  if(platform==="youtube"){
+    let m = s.match(/youtube\.com\/(@[\w.\-]+)/i); if(m) return m[1];
+    m = s.match(/youtube\.com\/channel\/(UC[\w\-]+)/i); if(m) return m[1];
+    m = s.match(/youtube\.com\/(?:c|user)\/([\w.\-]+)/i); if(m) return "@"+m[1];
+    if(/^UC[\w\-]{20,}$/.test(s)) return s;
+    return s.startsWith("@") ? s : "@"+s.replace(/^@/,"");
+  }
+  if(platform==="twitch"){
+    let m = s.match(/twitch\.tv\/([A-Za-z0-9_]+)/i); if(m) return m[1].toLowerCase();
+    return s.replace(/^@/,"").toLowerCase();
+  }
+  if(platform==="kick"){
+    let m = s.match(/kick\.com\/([A-Za-z0-9_\-]+)/i); if(m) return m[1].toLowerCase();
+    return s.replace(/^@/,"").toLowerCase();
+  }
+  if(platform==="tiktok"){
+    let m = s.match(/tiktok\.com\/@([\w.]+)/i); if(m) return m[1];
+    return s.replace(/^@/,"");
+  }
+  return s;
+}
+function channelUrl(platform, account){
+  if(platform==="youtube") return account.startsWith("UC")
+    ? "https://www.youtube.com/channel/"+account
+    : "https://www.youtube.com/"+account;
+  if(platform==="twitch") return "https://www.twitch.tv/"+account;
+  if(platform==="kick") return "https://kick.com/"+account;
+  if(platform==="tiktok") return "https://www.tiktok.com/@"+account+"/live";
+  return "#";
+}
+
+/* ---------- 保存（localStorage / Firestore） ---------- */
+let cloud = null; // {auth, db, user, unsub}
+function saveLocal(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(creators)); }catch(e){} }
+function loadLocal(){
+  try{ creators = JSON.parse(localStorage.getItem(LS_KEY)||"[]"); }catch(e){ creators=[]; }
+  if(!Array.isArray(creators)) creators=[];
+}
+async function persist(){
+  saveLocal();
+  if(cloud && cloud.user){
+    try{
+      const {doc, setDoc} = cloud.fs;
+      await setDoc(doc(cloud.db,"users",cloud.user.uid), {creators, updatedAt: Date.now()});
+    }catch(e){ console.warn("Firestore保存失敗", e); }
+  }
+}
+async function initFirebase(){
+  const authBox = document.getElementById("authBox");
+  const note = document.getElementById("storageNote");
+  if(!FIREBASE_ENABLED){
+    note.textContent = "※ 登録データはこのブラウザに保存されます（他の端末とは共有されません）。Googleログインで共有したい場合は README の手順で Firebase を設定してください。";
+    return;
+  }
+  note.textContent = "※ Googleログインすると、登録データがクラウドに保存され、他の端末でも同じ一覧が見られます。";
+  try{
+    const [{initializeApp}, authMod, fsMod] = await Promise.all([
+      import("https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js"),
+      import("https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js"),
+      import("https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js"),
+    ]);
+    const app = initializeApp(firebaseConfig);
+    const auth = authMod.getAuth(app);
+    const db = fsMod.getFirestore(app);
+    cloud = {auth, db, user:null, unsub:null, fs:fsMod, authMod};
+    authMod.onAuthStateChanged(auth, async (user)=>{
+      cloud.user = user;
+      if(cloud.unsub){ cloud.unsub(); cloud.unsub=null; }
+      if(user){
+        authBox.innerHTML = (user.photoURL?`<img src="${user.photoURL}" alt="">`:"")+
+          `<span>${escapeHtml(user.displayName||user.email||"")}</span><button id="logoutBtn">ログアウト</button>`;
+        document.getElementById("logoutBtn").onclick = ()=>authMod.signOut(auth);
+        const ref = fsMod.doc(db,"users",user.uid);
+        cloud.unsub = fsMod.onSnapshot(ref, (snap)=>{
+          const data = snap.exists() ? snap.data() : null;
+          if(data && Array.isArray(data.creators)){
+            creators = data.creators; saveLocal(); render(); refreshAll();
+          }else if(creators.length){
+            persist(); // 初回：ローカルの登録をクラウドへ移行
+          }
+        }, (e)=>console.warn("Firestore購読失敗",e));
+      }else{
+        authBox.innerHTML = `<button id="loginBtn">Googleでログイン</button>`;
+        document.getElementById("loginBtn").onclick = async ()=>{
+          try{
+            const provider = new authMod.GoogleAuthProvider();
+            provider.setCustomParameters({prompt:"select_account"});
+            await authMod.signInWithPopup(auth, provider);
+          }catch(e){ alert("ログインに失敗しました: "+e.message); }
+        };
+        loadLocal(); render(); refreshAll();
+      }
+    });
+  }catch(e){
+    console.warn("Firebase初期化失敗、localStorageで動作します", e);
+    authBox.innerHTML = `<span>ログイン機能を読み込めませんでした</span>`;
+  }
+}
+
+/* ---------- ライブ判定 ---------- */
+async function fetchWithTimeout(url, opts, ms){
+  const ctrl = new AbortController();
+  const t = setTimeout(()=>ctrl.abort(), ms||20000);
+  try{ return await fetch(url, Object.assign({}, opts, {signal:ctrl.signal})); }
+  finally{ clearTimeout(t); }
+}
+
+/* Twitch: 公開GraphQL（CORS許可あり・直接取得可） */
+async function checkTwitch(login){
+  const res = await fetchWithTimeout("https://gql.twitch.tv/gql", {
+    method:"POST",
+    headers:{"Client-Id":"kimne78kx3ncx6brgo4mv6wki5h1ko","Content-Type":"application/json"},
+    body: JSON.stringify({query:`query{user(login:"${login}"){displayName profileImageURL(width:70) stream{viewersCount title createdAt}}}`})
+  });
+  const j = await res.json();
+  const u = j && j.data && j.data.user;
+  if(!u) return {state:"unknown"};
+  if(!u.stream) return {state:"off", avatar:u.profileImageURL};
+  return {state:"live", title:u.stream.title, viewers:u.stream.viewersCount,
+          startedAt:u.stream.createdAt, avatar:u.profileImageURL,
+          url:"https://www.twitch.tv/"+login};
+}
+
+/* Kick: 公開API（CORS許可あり・直接取得可） */
+async function checkKick(slug){
+  const res = await fetchWithTimeout("https://kick.com/api/v2/channels/"+encodeURIComponent(slug));
+  if(!res.ok) return {state:"unknown"};
+  const j = await res.json();
+  const avatar = j.user && j.user.profile_pic;
+  const ls = j.livestream;
+  if(!ls || !ls.is_live) return {state:"off", avatar};
+  return {state:"live", title:ls.session_title, viewers:ls.viewer_count,
+          startedAt:ls.start_time ? ls.start_time.replace(" ","T")+"Z" : null,
+          avatar, url:"https://kick.com/"+slug};
+}
+
+/* YouTube: /live ページを無料CORSプロキシ経由で取得して判定 */
+const YT_PROXIES = [
+  u => "https://corsproxy.link/?"+u,
+  u => "https://api.allorigins.win/raw?url="+encodeURIComponent(u),
+];
+async function fetchViaProxy(url){
+  let lastErr;
+  for(const make of YT_PROXIES){
+    try{
+      const res = await fetchWithTimeout(make(url), {}, 25000);
+      if(!res.ok) throw new Error("HTTP "+res.status);
+      const text = await res.text();
+      if(text.length < 5000) throw new Error("短すぎる応答");
+      return text;
+    }catch(e){ lastErr=e; }
+  }
+  throw lastErr || new Error("proxy failed");
+}
+function parseYouTubeLive(html){
+  const isLive = /"isLive":true/.test(html);
+  const channelId = (html.match(/"channelId":"(UC[\w\-]+)"/)||
+                     html.match(/"browseId":"(UC[\w\-]+)"/)||
+                     html.match(/youtube\.com\/channel\/(UC[\w\-]+)/)||[])[1] || null;
+  if(!isLive) return {state:"off", channelId};
+  const videoId = (html.match(/"videoId":"([A-Za-z0-9_\-]{11})"/)||[])[1];
+  const titleM = html.match(/"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"/);
+  let title = null;
+  if(titleM){ try{ title = JSON.parse('"'+titleM[1]+'"'); }catch(e){ title = titleM[1]; } }
+  const viewersM = html.match(/"originalViewCount":"([0-9]+)"/);
+  return {state:"live", channelId, title,
+          viewers: viewersM ? parseInt(viewersM[1],10) : null,
+          url: videoId ? "https://www.youtube.com/watch?v="+videoId : null};
+}
+async function checkYouTube(creator){
+  const account = creator.accounts.youtube;
+  const liveUrl = channelUrl("youtube", account)+"/live";
+  const html = await fetchViaProxy(liveUrl);
+  const r = parseYouTubeLive(html);
+  if(r.channelId && creator.ytChannelId !== r.channelId){
+    creator.ytChannelId = r.channelId; persist();
+  }
+  if(r.state==="live" && !r.url) r.url = liveUrl;
+  return r;
+}
+/* YouTube最新更新（動画＆ショート統合）: RSSをrss2json経由で取得 */
+async function fetchYouTubeLatest(creator){
+  const cid = creator.ytChannelId ||
+    (creator.accounts.youtube.startsWith("UC") ? creator.accounts.youtube : null);
+  if(!cid) return null;
+  const rss = "https://www.youtube.com/feeds/videos.xml?channel_id="+cid;
+  const res = await fetchWithTimeout(
+    "https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(rss), {}, 20000);
+  if(!res.ok) return null;
+  const j = await res.json();
+  if(j.status!=="ok" || !j.items || !j.items.length) return null;
+  const dates = j.items.map(i=>new Date(i.pubDate.replace(" ","T")+"Z")).filter(d=>!isNaN(d));
+  return dates.length ? new Date(Math.max(...dates)) : null;
+}
+
+async function refreshCreator(c){
+  const st = status[c.id] = status[c.id] || {};
+  const jobs = [];
+  const run = (key, fn)=>jobs.push((async()=>{
+    try{ st[key] = await fn(); }
+    catch(e){ st[key] = {state:"unknown"}; }
+  })());
+  if(c.accounts.twitch)  run("twitch",  ()=>checkTwitch(c.accounts.twitch));
+  if(c.accounts.kick)    run("kick",    ()=>checkKick(c.accounts.kick));
+  if(c.accounts.youtube) run("youtube", ()=>checkYouTube(c));
+  if(c.accounts.tiktok)  st.tiktok = {state:"unsupported"};
+  await Promise.all(jobs);
+  if(c.accounts.youtube){
+    try{ st.ytLatest = await fetchYouTubeLatest(c); }catch(e){ st.ytLatest = st.ytLatest||null; }
+  }
+  render();
+}
+async function refreshAll(){
+  if(refreshing) return;
+  refreshing = true;
+  const btn = document.getElementById("refreshBtn");
+  btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 更新中…';
+  try{ await Promise.all(creators.map(refreshCreator)); }
+  finally{
+    refreshing = false; btn.disabled = false; btn.textContent = "↻ 更新";
+    document.getElementById("updatedAt").textContent =
+      "最終更新 " + new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});
+    render();
+  }
+}
+
+/* ---------- 表示 ---------- */
+function escapeHtml(s){ return String(s??"").replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
+function fmtViewers(n){ return n==null ? "" : n.toLocaleString("ja-JP")+"人"; }
+function fmtElapsed(startedAt){
+  if(!startedAt) return "";
+  const ms = Date.now() - new Date(startedAt).getTime();
+  if(isNaN(ms) || ms<0) return "";
+  const min = Math.floor(ms/60000);
+  if(min<60) return min+"分経過";
+  return Math.floor(min/60)+"時間"+(min%60? (min%60)+"分":"")+"経過";
+}
+function fmtDate(d){
+  if(!d) return "—";
+  const now = new Date(); const day = x=>new Date(x.getFullYear(),x.getMonth(),x.getDate());
+  const diff = Math.round((day(now)-day(d))/86400000);
+  if(diff===0) return "今日";
+  if(diff===1) return "昨日";
+  return (d.getMonth()+1)+"/"+d.getDate();
+}
+function livePlatforms(c){
+  const st = status[c.id]||{};
+  return PLATFORMS.filter(p=>st[p.key] && st[p.key].state==="live");
+}
+function maxViewers(c){
+  const st = status[c.id]||{};
+  return Math.max(0, ...PLATFORMS.map(p=>(st[p.key]&&st[p.key].viewers)||0));
+}
+function sortedCreators(){
+  return [...creators].sort((a,b)=>{
+    const la = livePlatforms(a).length>0, lb = livePlatforms(b).length>0;
+    if(la!==lb) return la?-1:1;
+    if(la && lb) return maxViewers(b)-maxViewers(a);
+    const da = (status[a.id]||{}).ytLatest, db = (status[b.id]||{}).ytLatest;
+    if(da && db) return db-da;
+    if(da) return -1; if(db) return 1;
+    return a.name.localeCompare(b.name,"ja");
+  });
+}
+function avatarUrl(c){
+  const st = status[c.id]||{};
+  for(const k of ["twitch","kick"]) if(st[k] && st[k].avatar) return st[k].avatar;
+  if(c.accounts.youtube) return "https://unavatar.io/youtube/"+encodeURIComponent(c.accounts.youtube);
+  if(c.accounts.twitch)  return "https://unavatar.io/twitch/"+encodeURIComponent(c.accounts.twitch);
+  if(c.accounts.tiktok)  return "https://unavatar.io/tiktok/"+encodeURIComponent(c.accounts.tiktok);
+  return null;
+}
+function render(){
+  const list = document.getElementById("list");
+  if(!creators.length){
+    list.innerHTML = `<div class="card empty">まだ誰も登録されていません。<br>
+      「＋ 配信者を追加」から登録するか、<br>
+      <button id="sampleBtn" style="margin-top:10px">サンプル（ケントゥベータ）を追加</button></div>`;
+    document.getElementById("sampleBtn").onclick = ()=>{
+      creators.push({id:uid(), name:"ケントゥベータ",
+        accounts:{youtube:"@-kentoobeta-1737", twitch:"kentoobeta", kick:"kentoobeta", tiktok:"kentoobeta0"},
+        ytChannelId:"UCFobAAs9wLu0Y3ZjpeJjvEg"});
+      persist(); render(); refreshAll();
+    };
+    return;
+  }
+  list.innerHTML = sortedCreators().map(c=>{
+    const st = status[c.id]||{};
+    const lives = livePlatforms(c);
+    const isLive = lives.length>0;
+    const av = avatarUrl(c);
+    const pfHtml = PLATFORMS.filter(p=>c.accounts[p.key]).map(p=>{
+      const s = st[p.key]||{};
+      const on = s.state==="live";
+      const url = on && s.url ? s.url : channelUrl(p.key, c.accounts[p.key]);
+      const note = s.state==="unsupported" ? '<span class="unknown">判定不可</span>'
+                 : s.state==="unknown" ? '<span class="unknown">判定不可</span>' : "";
+      return `<a class="pf ${p.cls}${on?" on":""}" href="${escapeHtml(url)}" target="_blank" rel="noopener"
+        title="${p.label}${on?" ライブ中":""}">${p.icon}<span class="dot"></span>${p.label}${note}</a>`;
+    }).join("");
+    const liveInfo = lives.map(p=>{
+      const s = st[p.key];
+      return `<div class="liveinfo"><a href="${escapeHtml(s.url||channelUrl(p.key,c.accounts[p.key]))}" target="_blank" rel="noopener">
+        <span class="pfname">${p.label}</span> ${escapeHtml(s.title||"ライブ配信中")}
+        ${s.viewers!=null?`<span class="viewers">${fmtViewers(s.viewers)}</span>`:""}
+        <span class="elapsed">${fmtElapsed(s.startedAt)}</span></a></div>`;
+    }).join("");
+    const ytMeta = c.accounts.youtube
+      ? `<div class="meta">YT動画＆ショート 最新更新：${fmtDate(st.ytLatest)}</div>` : "";
+    return `<div class="card${isLive?" live":""}">
+      <div class="row">
+        <div class="avatar">${escapeHtml(c.name.slice(0,1))}${av?`<img src="${escapeHtml(av)}" alt="" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0">`:""}</div>
+        <div class="main">
+          <div class="name">${escapeHtml(c.name)}${isLive?'<span class="livebadge">LIVE</span>':""}</div>
+          ${ytMeta}
+          <div class="platforms">${pfHtml}</div>
+          ${liveInfo}
+        </div>
+        <div class="actions">
+          <button data-edit="${c.id}">編集</button>
+          <button data-del="${c.id}">削除</button>
+        </div>
+      </div>
+    </div>`;
+  }).join("");
+  list.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>openDialog(b.dataset.edit));
+  list.querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{
+    const c = creators.find(x=>x.id===b.dataset.del);
+    if(c && confirm(`「${c.name}」を削除しますか？`)){
+      creators = creators.filter(x=>x.id!==c.id);
+      delete status[c.id]; persist(); render();
+    }
+  });
+}
+
+/* ---------- 追加・編集 ---------- */
+function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,8); }
+const dialog = document.getElementById("editDialog");
+function openDialog(id){
+  editingId = id || null;
+  const c = id ? creators.find(x=>x.id===id) : null;
+  document.getElementById("dialogTitle").textContent = c ? "配信者を編集" : "配信者を追加";
+  document.getElementById("fName").value = c ? c.name : "";
+  document.getElementById("fYoutube").value = c ? (c.accounts.youtube||"") : "";
+  document.getElementById("fTwitch").value = c ? (c.accounts.twitch||"") : "";
+  document.getElementById("fKick").value = c ? (c.accounts.kick||"") : "";
+  document.getElementById("fTiktok").value = c ? (c.accounts.tiktok||"") : "";
+  dialog.showModal();
+  document.getElementById("fName").focus();
+}
+document.getElementById("addBtn").onclick = ()=>openDialog(null);
+document.getElementById("cancelBtn").onclick = ()=>dialog.close();
+document.getElementById("editForm").addEventListener("submit", ()=>{
+  const name = document.getElementById("fName").value.trim();
+  if(!name) return;
+  const accounts = {
+    youtube: normAccount("youtube", document.getElementById("fYoutube").value),
+    twitch:  normAccount("twitch",  document.getElementById("fTwitch").value),
+    kick:    normAccount("kick",    document.getElementById("fKick").value),
+    tiktok:  normAccount("tiktok",  document.getElementById("fTiktok").value),
+  };
+  if(editingId){
+    const c = creators.find(x=>x.id===editingId);
+    if(c){
+      if(c.accounts.youtube !== accounts.youtube) c.ytChannelId = null;
+      c.name = name; c.accounts = accounts;
+      delete status[c.id];
+    }
+  }else{
+    creators.push({id:uid(), name, accounts, ytChannelId:null});
+  }
+  persist(); render(); refreshAll();
+});
+document.getElementById("refreshBtn").onclick = refreshAll;
+
+/* ---------- 書き出し / 読み込み ---------- */
+document.getElementById("exportBtn").onclick = ()=>{
+  const blob = new Blob([JSON.stringify(creators,null,2)],{type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "favorite-live.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+const importFile = document.getElementById("importFile");
+document.getElementById("importBtn").onclick = ()=>importFile.click();
+importFile.onchange = async ()=>{
+  const f = importFile.files[0]; if(!f) return;
+  try{
+    const data = JSON.parse(await f.text());
+    if(!Array.isArray(data)) throw new Error("形式が違います");
+    creators = data.filter(c=>c && c.name && c.accounts)
+      .map(c=>({id:c.id||uid(), name:String(c.name),
+        accounts:{youtube:c.accounts.youtube||"",twitch:c.accounts.twitch||"",
+                  kick:c.accounts.kick||"",tiktok:c.accounts.tiktok||""},
+        ytChannelId:c.ytChannelId||null}));
+    status = {}; persist(); render(); refreshAll();
+  }catch(e){ alert("読み込みに失敗しました: "+e.message); }
+  importFile.value = "";
+};
+
+/* ---------- 起動 ---------- */
+loadLocal();
+render();
+refreshAll();
+initFirebase();
+setInterval(refreshAll, 5*60*1000);
+</script>
+</body>
+</html>
