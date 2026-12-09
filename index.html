@@ -189,20 +189,23 @@ function normAccount(platform, raw){
     let m = s.match(/youtube\.com\/(@[\w.\-]+)/i); if(m) return m[1];
     m = s.match(/youtube\.com\/channel\/(UC[\w\-]+)/i); if(m) return m[1];
     m = s.match(/youtube\.com\/(?:c|user)\/([\w.\-]+)/i); if(m) return "@"+m[1];
+    // 動画・ライブ・ショートのURLからはチャンネルを特定できない
+    if(/youtube\.com\/(?:live|watch|shorts|embed)\b/i.test(s) || /^youtu\.be\//i.test(s)) return "";
     if(/^UC[\w\-]{20,}$/.test(s)) return s;
-    return s.startsWith("@") ? s : "@"+s.replace(/^@/,"");
+    const bare = s.replace(/^@/,"").split(/[/?#]/)[0];
+    return bare ? "@"+bare : "";
   }
   if(platform==="twitch"){
     let m = s.match(/twitch\.tv\/([A-Za-z0-9_]+)/i); if(m) return m[1].toLowerCase();
-    return s.replace(/^@/,"").toLowerCase();
+    return s.replace(/^@/,"").split(/[/?#]/)[0].toLowerCase();
   }
   if(platform==="kick"){
     let m = s.match(/kick\.com\/([A-Za-z0-9_\-]+)/i); if(m) return m[1].toLowerCase();
-    return s.replace(/^@/,"").toLowerCase();
+    return s.replace(/^@/,"").split(/[/?#]/)[0].toLowerCase();
   }
   if(platform==="tiktok"){
     let m = s.match(/tiktok\.com\/@([\w.]+)/i); if(m) return m[1];
-    return s.replace(/^@/,"");
+    return s.replace(/^@/,"").split(/[/?#]/)[0];
   }
   return s;
 }
@@ -537,9 +540,15 @@ function openDialog(id){
 }
 document.getElementById("addBtn").onclick = ()=>openDialog(null);
 document.getElementById("cancelBtn").onclick = ()=>dialog.close();
-document.getElementById("editForm").addEventListener("submit", ()=>{
+document.getElementById("editForm").addEventListener("submit", (e)=>{
   const name = document.getElementById("fName").value.trim();
   if(!name) return;
+  const ytRaw = document.getElementById("fYoutube").value.trim();
+  if(ytRaw && !normAccount("youtube", ytRaw)){
+    e.preventDefault();
+    alert("YouTubeは動画・ライブのURLではなく、@ハンドルかチャンネルURLを入れてください。");
+    return;
+  }
   const accounts = {
     youtube: normAccount("youtube", document.getElementById("fYoutube").value),
     twitch:  normAccount("twitch",  document.getElementById("fTwitch").value),
