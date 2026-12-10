@@ -30,6 +30,17 @@ button:disabled{opacity:.5;cursor:default}
 #authBox{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
 #authBox img{width:26px;height:26px;border-radius:50%}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;align-items:center}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{border-radius:999px;padding:8px 18px;font-weight:700;color:var(--muted)}
+.tabs button.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.tabs .cnt{font-size:11.5px;font-weight:600;opacity:.85;margin-left:5px}
+.catbadge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted)}
+.catbadge.male{color:#7cc4ff;border-color:#2c4a6b}
+.catbadge.female{color:#ff9ec4;border-color:#6b2c4a}
+.catbadge.v{color:#c4a8ff;border-color:#4a2c6b}
+.catpills{display:flex;gap:8px;flex-wrap:wrap}
+.catpills label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:7px 16px;cursor:pointer;font-size:14px;color:var(--text);margin:0}
+.catpills input{accent-color:var(--accent)}
 .toolbar .spacer{flex:1}
 #updatedAt{color:var(--muted);font-size:12px}
 .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px}
@@ -97,6 +108,8 @@ footer{color:var(--muted);font-size:12px;line-height:1.8;margin-top:26px;border-
     <input type="file" id="importFile" accept=".json,application/json" hidden>
   </div>
 
+  <div class="tabs" id="catTabs" role="tablist"></div>
+
   <div id="list"></div>
 
   <footer>
@@ -113,6 +126,15 @@ footer{color:var(--muted);font-size:12px;line-height:1.8;margin-top:26px;border-
     <div class="field">
       <label>表示名 *</label>
       <input type="text" id="fName" required maxlength="50" placeholder="例：ケントゥベータ">
+    </div>
+    <div class="field">
+      <label>カテゴリー</label>
+      <div class="catpills" id="fCategory">
+        <label><input type="radio" name="fCategory" value="male">男</label>
+        <label><input type="radio" name="fCategory" value="female">女</label>
+        <label><input type="radio" name="fCategory" value="v">V</label>
+        <label><input type="radio" name="fCategory" value="">未分類</label>
+      </div>
     </div>
     <div class="field">
       <label>YouTube</label>
@@ -174,9 +196,19 @@ const PLATFORMS = [
 ];
 
 /* ---------- 状態 ---------- */
-let creators = [];           // [{id,name,accounts:{youtube,twitch,kick,tiktok},ytChannelId}]
+let creators = [];           // [{id,name,category:"male"|"female"|"v"|"",accounts:{youtube,twitch,kick,tiktok},ytChannelId}]
 let status = {};             // id -> {platform:{state:'live'|'off'|'unknown'|'unsupported',title,viewers,startedAt,url,avatar}, ytLatest:Date|null}
 let editingId = null;
+const CATEGORIES = [
+  {key:"all", label:"ALL"},
+  {key:"male", label:"男"},
+  {key:"female", label:"女"},
+  {key:"v", label:"V"},
+];
+const CAT_LABEL = {male:"男", female:"女", v:"V"};
+let activeCat = "all";
+try{ const saved = localStorage.getItem("favoriteLive.cat"); if(CATEGORIES.some(c=>c.key===saved)) activeCat = saved; }catch(e){}
+function catOf(c){ return CAT_LABEL[c.category] ? c.category : ""; }
 let refreshing = false;
 
 /* ---------- 入力の正規化 ---------- */
@@ -460,21 +492,41 @@ function avatarUrl(c){
   if(c.accounts.tiktok)  return "https://unavatar.io/tiktok/"+encodeURIComponent(c.accounts.tiktok);
   return null;
 }
+function renderTabs(){
+  const el = document.getElementById("catTabs");
+  el.innerHTML = CATEGORIES.map(cat=>{
+    const n = cat.key==="all" ? creators.length
+      : creators.filter(c=>catOf(c)===cat.key).length;
+    return `<button role="tab" data-cat="${cat.key}" class="${activeCat===cat.key?"active":""}">${cat.label}<span class="cnt">${n}</span></button>`;
+  }).join("");
+  el.querySelectorAll("[data-cat]").forEach(b=>b.onclick=()=>{
+    activeCat = b.dataset.cat;
+    try{ localStorage.setItem("favoriteLive.cat", activeCat); }catch(e){}
+    render();
+  });
+}
 function render(){
+  renderTabs();
   const list = document.getElementById("list");
   if(!creators.length){
     list.innerHTML = `<div class="card empty">まだ誰も登録されていません。<br>
       「＋ 配信者を追加」から登録するか、<br>
       <button id="sampleBtn" style="margin-top:10px">サンプル（ケントゥベータ）を追加</button></div>`;
     document.getElementById("sampleBtn").onclick = ()=>{
-      creators.push({id:uid(), name:"ケントゥベータ",
+      creators.push({id:uid(), name:"ケントゥベータ", category:"male",
         accounts:{youtube:"@-kentoobeta-1737", twitch:"kentoobeta", kick:"kentoobeta", tiktok:"kentoobeta0"},
         ytChannelId:"UCFobAAs9wLu0Y3ZjpeJjvEg"});
       persist(); render(); refreshAll();
     };
     return;
   }
-  list.innerHTML = sortedCreators().map(c=>{
+  const visible = sortedCreators().filter(c=>activeCat==="all" || catOf(c)===activeCat);
+  if(!visible.length){
+    const label = (CATEGORIES.find(x=>x.key===activeCat)||{}).label || "";
+    list.innerHTML = `<div class="card empty">「${escapeHtml(label)}」カテゴリーの登録はまだありません。<br>編集画面でカテゴリーを付けられます（未分類はALLにだけ表示されます）。</div>`;
+    return;
+  }
+  list.innerHTML = visible.map(c=>{
     const st = status[c.id]||{};
     const lives = livePlatforms(c);
     const isLive = lives.length>0;
@@ -501,7 +553,7 @@ function render(){
       <div class="row">
         <div class="avatar">${escapeHtml(c.name.slice(0,1))}${av?`<img src="${escapeHtml(av)}" alt="" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0">`:""}</div>
         <div class="main">
-          <div class="name">${escapeHtml(c.name)}${isLive?'<span class="livebadge">LIVE</span>':""}</div>
+          <div class="name">${escapeHtml(c.name)}${catOf(c)?`<span class="catbadge ${catOf(c)}">${CAT_LABEL[catOf(c)]}</span>`:""}${isLive?'<span class="livebadge">LIVE</span>':""}</div>
           ${ytMeta}
           <div class="platforms">${pfHtml}</div>
           ${liveInfo}
@@ -531,6 +583,8 @@ function openDialog(id){
   const c = id ? creators.find(x=>x.id===id) : null;
   document.getElementById("dialogTitle").textContent = c ? "配信者を編集" : "配信者を追加";
   document.getElementById("fName").value = c ? c.name : "";
+  const catVal = c ? catOf(c) : "";
+  document.querySelectorAll('input[name="fCategory"]').forEach(r=>{ r.checked = r.value===catVal; });
   document.getElementById("fYoutube").value = c ? (c.accounts.youtube||"") : "";
   document.getElementById("fTwitch").value = c ? (c.accounts.twitch||"") : "";
   document.getElementById("fKick").value = c ? (c.accounts.kick||"") : "";
@@ -555,15 +609,16 @@ document.getElementById("editForm").addEventListener("submit", (e)=>{
     kick:    normAccount("kick",    document.getElementById("fKick").value),
     tiktok:  normAccount("tiktok",  document.getElementById("fTiktok").value),
   };
+  const category = (document.querySelector('input[name="fCategory"]:checked')||{}).value || "";
   if(editingId){
     const c = creators.find(x=>x.id===editingId);
     if(c){
       if(c.accounts.youtube !== accounts.youtube) c.ytChannelId = null;
-      c.name = name; c.accounts = accounts;
+      c.name = name; c.accounts = accounts; c.category = category;
       delete status[c.id];
     }
   }else{
-    creators.push({id:uid(), name, accounts, ytChannelId:null});
+    creators.push({id:uid(), name, category, accounts, ytChannelId:null});
   }
   persist(); render(); refreshAll();
 });
@@ -586,7 +641,7 @@ importFile.onchange = async ()=>{
     const data = JSON.parse(await f.text());
     if(!Array.isArray(data)) throw new Error("形式が違います");
     creators = data.filter(c=>c && c.name && c.accounts)
-      .map(c=>({id:c.id||uid(), name:String(c.name),
+      .map(c=>({id:c.id||uid(), name:String(c.name), category:CAT_LABEL[c.category]?c.category:"",
         accounts:{youtube:c.accounts.youtube||"",twitch:c.accounts.twitch||"",
                   kick:c.accounts.kick||"",tiktok:c.accounts.tiktok||""},
         ytChannelId:c.ytChannelId||null}));
