@@ -41,6 +41,16 @@ button:disabled{opacity:.5;cursor:default}
 .catpills{display:flex;gap:8px;flex-wrap:wrap}
 .catpills label{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:999px;padding:7px 16px;cursor:pointer;font-size:14px;color:var(--text);margin:0}
 .catpills input{accent-color:var(--accent)}
+.bday{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid #6b5a2c;color:#ffd97a}
+.bday.today{background:#ffd97a;color:#3a2c00;border-color:#ffd97a}
+.bday.soon{border-color:#a8842c}
+#upcoming{margin-bottom:14px}
+#upcoming .card{padding:10px 14px;border-color:#6b5a2c}
+.memo{margin-top:8px;font-size:12.5px;color:var(--muted)}
+.memo summary{cursor:pointer;font-size:12px}
+.memo div{white-space:pre-wrap;margin-top:4px;line-height:1.6}
+form textarea{width:100%;background:#121218;border:1px solid var(--border);border-radius:10px;color:var(--text);padding:10px 12px;font:inherit;resize:vertical}
+#notifyBtn.on{border-color:var(--accent);color:#ffb3c1}
 .toolbar .spacer{flex:1}
 #updatedAt{color:var(--muted);font-size:12px}
 .card{background:var(--card);border:1px solid var(--border);border-radius:16px;padding:14px;margin-bottom:12px}
@@ -101,6 +111,7 @@ footer{color:var(--muted);font-size:12px;line-height:1.8;margin-top:26px;border-
   <div class="toolbar">
     <button class="primary" id="addBtn">＋ 配信者を追加</button>
     <button id="refreshBtn">↻ 更新</button>
+    <button id="notifyBtn" title="タブを開いている間、配信開始をブラウザ通知します">🔔 配信開始通知 OFF</button>
     <span id="updatedAt"></span>
     <span class="spacer"></span>
     <button id="exportBtn" title="登録データをJSONで保存">書き出し</button>
@@ -110,13 +121,14 @@ footer{color:var(--muted);font-size:12px;line-height:1.8;margin-top:26px;border-
 
   <div class="tabs" id="catTabs" role="tablist"></div>
 
+  <div id="upcoming"></div>
   <div id="list"></div>
 
   <footer>
     <div id="storageNote"></div>
     <div>※ TikTokは公開ページからライブ判定ができないため、アイコンは常に消灯（「判定不可」）で、押すとライブページが開きます。</div>
     <div>※ YouTubeの判定は無料の公開プロキシ経由のため、混雑時は判定できないことがあります（その場合は「判定不可」と表示されます）。</div>
-    <div>※ ライブ判定は約5分ごとに自動更新されます。</div>
+    <div>※ ライブ判定は約5分ごとに自動更新されます。配信開始通知は、このタブを開いている間（裏タブでも）だけ届きます。</div>
   </footer>
 </div>
 
@@ -135,6 +147,14 @@ footer{color:var(--muted);font-size:12px;line-height:1.8;margin-top:26px;border-
         <label><input type="radio" name="fCategory" value="v">V</label>
         <label><input type="radio" name="fCategory" value="">未分類</label>
       </div>
+    </div>
+    <div class="field">
+      <label>誕生日（任意）</label>
+      <input type="text" id="fBirthday" placeholder="例：6/26" maxlength="5" inputmode="numeric">
+    </div>
+    <div class="field">
+      <label>メモ（任意）</label>
+      <textarea id="fMemo" rows="2" maxlength="300" placeholder="好きなゲーム、配信時間など"></textarea>
     </div>
     <div class="field">
       <label>YouTube</label>
@@ -196,7 +216,7 @@ const PLATFORMS = [
 ];
 
 /* ---------- 状態 ---------- */
-let creators = [];           // [{id,name,category:"male"|"female"|"v"|"",accounts:{youtube,twitch,kick,tiktok},ytChannelId}]
+let creators = [];           // [{id,name,category,birthday:"MM-DD"|"",memo,accounts:{...},ytChannelId}]
 let status = {};             // id -> {platform:{state:'live'|'off'|'unknown'|'unsupported',title,viewers,startedAt,url,avatar}, ytLatest:Date|null}
 let editingId = null;
 const CATEGORIES = [
@@ -210,6 +230,10 @@ let activeCat = "all";
 try{ const saved = localStorage.getItem("favoriteLive.cat"); if(CATEGORIES.some(c=>c.key===saved)) activeCat = saved; }catch(e){}
 function catOf(c){ return CAT_LABEL[c.category] ? c.category : ""; }
 let refreshing = false;
+let notifyOn = false;
+try{ notifyOn = localStorage.getItem("favoriteLive.notify")==="1"; }catch(e){}
+const prevLive = {}; // "creatorId:platform" -> bool（初回チェックでは通知しない）
+let liveBaselineDone = false;
 
 /* ---------- 入力の正規化 ---------- */
 function normAccount(platform, raw){
@@ -427,6 +451,15 @@ async function refreshCreator(c){
   if(c.accounts.youtube) run("youtube", ()=>checkYouTube(c));
   if(c.accounts.tiktok)  st.tiktok = {state:"unsupported"};
   await Promise.all(jobs);
+  for(const p of PLATFORMS){
+    const key=c.id+":"+p.key;
+    const isLiveNow = !!(st[p.key] && st[p.key].state==="live");
+    if(liveBaselineDone && notifyOn && isLiveNow && prevLive[key]===false){
+      notifyLive(c,p,st[p.key]);
+    }
+    if(st[p.key] && st[p.key].state!=="unknown" && st[p.key].state!=="unsupported")
+      prevLive[key]=isLiveNow;
+  }
   if(c.accounts.youtube){
     try{ st.ytLatest = await fetchYouTubeLatest(c); }catch(e){ st.ytLatest = st.ytLatest||null; }
   }
@@ -439,12 +472,45 @@ async function refreshAll(){
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span> 更新中…';
   try{ await Promise.all(creators.map(refreshCreator)); }
   finally{
-    refreshing = false; btn.disabled = false; btn.textContent = "↻ 更新";
+    refreshing = false; liveBaselineDone = true;
+    btn.disabled = false; btn.textContent = "↻ 更新";
     document.getElementById("updatedAt").textContent =
       "最終更新 " + new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"});
     render();
   }
 }
+
+/* ---------- 配信開始通知 ---------- */
+function notifyLive(c,p,s){
+  if(!("Notification" in window) || Notification.permission!=="granted") return;
+  try{
+    const n=new Notification(`🔴 ${c.name} が${p.label}で配信開始`,{
+      body:(s&&s.title)||"ライブ配信中", icon:"icon.png",
+      tag:"favorite-live-"+c.id+"-"+p.key});
+    n.onclick=()=>{ window.focus();
+      window.open((s&&s.url)||channelUrl(p.key,c.accounts[p.key]),"_blank"); n.close(); };
+  }catch(e){}
+}
+function renderNotifyBtn(){
+  const b=document.getElementById("notifyBtn");
+  const perm=("Notification" in window)?Notification.permission:"unsupported";
+  b.classList.toggle("on", notifyOn && perm==="granted");
+  b.textContent = perm==="unsupported" ? "🔔 通知非対応"
+    : perm==="denied" ? "🔔 通知ブロック中"
+    : notifyOn && perm==="granted" ? "🔔 配信開始通知 ON" : "🔔 配信開始通知 OFF";
+}
+document.getElementById("notifyBtn").onclick=async()=>{
+  if(!("Notification" in window)){ alert("このブラウザは通知に対応していません。"); return; }
+  if(notifyOn){ notifyOn=false; }
+  else{
+    let perm=Notification.permission;
+    if(perm==="default") perm=await Notification.requestPermission();
+    if(perm!=="granted"){ alert("通知が許可されていません。ブラウザのサイト設定から通知を許可してください。"); renderNotifyBtn(); return; }
+    notifyOn=true;
+  }
+  try{ localStorage.setItem("favoriteLive.notify", notifyOn?"1":"0"); }catch(e){}
+  renderNotifyBtn();
+};
 
 /* ---------- 表示 ---------- */
 function escapeHtml(s){ return String(s??"").replace(/[&<>"']/g, m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[m])); }
@@ -492,6 +558,41 @@ function avatarUrl(c){
   if(c.accounts.tiktok)  return "https://unavatar.io/tiktok/"+encodeURIComponent(c.accounts.tiktok);
   return null;
 }
+function normBirthday(raw){
+  const m = String(raw||"").trim().match(/^(\d{1,2})[\/\-](\d{1,2})$/);
+  if(!m) return "";
+  const mo=+m[1], d=+m[2];
+  if(mo<1||mo>12||d<1||d>31) return "";
+  const dt=new Date(2024,mo-1,d);
+  if(dt.getMonth()!==mo-1||dt.getDate()!==d) return "";
+  return String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0");
+}
+function daysUntilBirthday(bd){
+  if(!bd) return null;
+  const [mo,d]=bd.split("-").map(Number);
+  const now=new Date(); const today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  let next=new Date(now.getFullYear(),mo-1,d);
+  if(next<today) next=new Date(now.getFullYear()+1,mo-1,d);
+  return Math.round((next-today)/86400000);
+}
+function birthdayBadge(c){
+  const bd=normBirthday(c.birthday); if(!bd) return "";
+  const [mo,d]=bd.split("-").map(Number);
+  const days=daysUntilBirthday(bd);
+  const label=mo+"/"+d;
+  if(days===0) return `<span class="bday today">🎂 今日誕生日！ ${label}</span>`;
+  if(days<=30) return `<span class="bday soon">🎂 ${label}（あと${days}日）</span>`;
+  return `<span class="bday">🎂 ${label}</span>`;
+}
+function renderUpcoming(){
+  const el=document.getElementById("upcoming");
+  const soon=creators.map(c=>({c,days:daysUntilBirthday(normBirthday(c.birthday))}))
+    .filter(x=>x.days!==null && x.days<=30).sort((a,b)=>a.days-b.days);
+  el.innerHTML = soon.length ? `<div class="card">🎂 近い誕生日：${soon.map(x=>{
+    const [mo,d]=normBirthday(x.c.birthday).split("-").map(Number);
+    return `${escapeHtml(x.c.name)} ${mo}/${d}${x.days===0?"（今日！）":"（あと"+x.days+"日）"}`;
+  }).join("　")}</div>` : "";
+}
 function renderTabs(){
   const el = document.getElementById("catTabs");
   el.innerHTML = CATEGORIES.map(cat=>{
@@ -507,6 +608,7 @@ function renderTabs(){
 }
 function render(){
   renderTabs();
+  renderUpcoming();
   const list = document.getElementById("list");
   if(!creators.length){
     list.innerHTML = `<div class="card empty">まだ誰も登録されていません。<br>
@@ -553,10 +655,11 @@ function render(){
       <div class="row">
         <div class="avatar">${escapeHtml(c.name.slice(0,1))}${av?`<img src="${escapeHtml(av)}" alt="" loading="lazy" onerror="this.remove()" style="position:absolute;inset:0">`:""}</div>
         <div class="main">
-          <div class="name">${escapeHtml(c.name)}${catOf(c)?`<span class="catbadge ${catOf(c)}">${CAT_LABEL[catOf(c)]}</span>`:""}${isLive?'<span class="livebadge">LIVE</span>':""}</div>
+          <div class="name">${escapeHtml(c.name)}${catOf(c)?`<span class="catbadge ${catOf(c)}">${CAT_LABEL[catOf(c)]}</span>`:""}${birthdayBadge(c)}${isLive?'<span class="livebadge">LIVE</span>':""}</div>
           ${ytMeta}
           <div class="platforms">${pfHtml}</div>
           ${liveInfo}
+          ${c.memo?`<details class="memo"><summary>メモ</summary><div>${escapeHtml(c.memo)}</div></details>`:""}
         </div>
         <div class="actions">
           <button data-edit="${c.id}">編集</button>
@@ -585,6 +688,9 @@ function openDialog(id){
   document.getElementById("fName").value = c ? c.name : "";
   const catVal = c ? catOf(c) : "";
   document.querySelectorAll('input[name="fCategory"]').forEach(r=>{ r.checked = r.value===catVal; });
+  const bd=normBirthday(c?c.birthday:"");
+  document.getElementById("fBirthday").value = bd ? (+bd.slice(0,2))+"/"+(+bd.slice(3,5)) : "";
+  document.getElementById("fMemo").value = c ? (c.memo||"") : "";
   document.getElementById("fYoutube").value = c ? (c.accounts.youtube||"") : "";
   document.getElementById("fTwitch").value = c ? (c.accounts.twitch||"") : "";
   document.getElementById("fKick").value = c ? (c.accounts.kick||"") : "";
@@ -610,15 +716,21 @@ document.getElementById("editForm").addEventListener("submit", (e)=>{
     tiktok:  normAccount("tiktok",  document.getElementById("fTiktok").value),
   };
   const category = (document.querySelector('input[name="fCategory"]:checked')||{}).value || "";
+  const bdRaw = document.getElementById("fBirthday").value.trim();
+  const birthday = normBirthday(bdRaw);
+  if(bdRaw && !birthday){
+    e.preventDefault(); alert("誕生日は 6/26 のように月/日で入れてください。"); return;
+  }
+  const memo = document.getElementById("fMemo").value.trim().slice(0,300);
   if(editingId){
     const c = creators.find(x=>x.id===editingId);
     if(c){
       if(c.accounts.youtube !== accounts.youtube) c.ytChannelId = null;
-      c.name = name; c.accounts = accounts; c.category = category;
+      c.name = name; c.accounts = accounts; c.category = category; c.birthday = birthday; c.memo = memo;
       delete status[c.id];
     }
   }else{
-    creators.push({id:uid(), name, category, accounts, ytChannelId:null});
+    creators.push({id:uid(), name, category, birthday, memo, accounts, ytChannelId:null});
   }
   persist(); render(); refreshAll();
 });
@@ -641,7 +753,7 @@ importFile.onchange = async ()=>{
     const data = JSON.parse(await f.text());
     if(!Array.isArray(data)) throw new Error("形式が違います");
     creators = data.filter(c=>c && c.name && c.accounts)
-      .map(c=>({id:c.id||uid(), name:String(c.name), category:CAT_LABEL[c.category]?c.category:"",
+      .map(c=>({id:c.id||uid(), name:String(c.name), category:CAT_LABEL[c.category]?c.category:"", birthday:normBirthday(c.birthday), memo:String(c.memo||"").slice(0,300),
         accounts:{youtube:c.accounts.youtube||"",twitch:c.accounts.twitch||"",
                   kick:c.accounts.kick||"",tiktok:c.accounts.tiktok||""},
         ytChannelId:c.ytChannelId||null}));
@@ -652,6 +764,7 @@ importFile.onchange = async ()=>{
 
 /* ---------- 起動 ---------- */
 loadLocal();
+renderNotifyBtn();
 render();
 refreshAll();
 initFirebase();
